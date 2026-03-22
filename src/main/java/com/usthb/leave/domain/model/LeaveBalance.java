@@ -47,7 +47,7 @@ public class LeaveBalance {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
-    // Business methods
+    // ── Query helpers ─────────────────────────────────────────────────────────
 
     public int getRemainingDays() {
         return totalDays - usedDays - pendingDays;
@@ -57,19 +57,59 @@ public class LeaveBalance {
         return getRemainingDays() >= requestedDays;
     }
 
-    public void deductDays(int days) {
-        if (days > getRemainingDays()) {
-            throw new IllegalStateException("Insufficient leave balance");
-        }
-        this.usedDays += days;
-        this.pendingDays = Math.max(0, this.pendingDays - days);
-    }
+    // ── State transitions (called by LeaveBalanceService) ────────────────────
 
+    /**
+     * Called on leave REQUEST (PENDING).
+     * Locks days so they cannot be double-booked while awaiting approval.
+     */
     public void reserveDays(int days) {
         this.pendingDays += days;
     }
 
+    /**
+     * Called on leave APPROVAL.
+     * Converts the previously reserved (pending) days into used days.
+     *
+     * FIX: the old deductDays() method both incremented usedDays AND
+     * subtracted from pendingDays in the same call, which caused a
+     * double-deduction: pending was already reduced by reserveDays(),
+     * so calling deductDays() at approval time would reduce remaining
+     * balance by 2× the requested amount.
+     *
+     * The correct model:
+     *   submit  → reserveDays(n)           pending += n
+     *   approve → confirmReservedDays(n)   pending -= n, used += n   (net change = 0 on remaining)
+     *   reject  → releasePendingDays(n)    pending -= n              (days returned)
+     */
+    public void confirmReservedDays(int days) {
+        if (days > this.pendingDays) {
+            throw new IllegalStateException(
+                    "Cannot confirm " + days + " days — only " + this.pendingDays + " pending"
+            );
+        }
+        this.pendingDays -= days;
+        this.usedDays    += days;
+    }
+
+    /**
+     * Called on leave REJECTION or CANCELLATION (before approval).
+     * Returns the reserved days back to the available pool.
+     */
     public void releasePendingDays(int days) {
         this.pendingDays = Math.max(0, this.pendingDays - days);
+    }
+
+    /**
+     * @deprecated Use confirmReservedDays() for approval and releasePendingDays()
+     * for rejection. This method is retained only so existing call sites compile
+     * while being migrated — it must not be called in production paths.
+     */
+    @Deprecated
+    public void deductDays(int days) {
+        throw new UnsupportedOperationException(
+                "deductDays() is removed. Use confirmReservedDays() on approval " +
+                        "or releasePendingDays() on rejection."
+        );
     }
 }

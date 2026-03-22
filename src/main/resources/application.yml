@@ -2,11 +2,8 @@ spring:
   application:
     name: leave-service
 
-  profiles:
-    active: dev
-
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5436/leave_db}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5435/leave_db}
     username: ${SPRING_DATASOURCE_USERNAME:postgres}
     password: ${SPRING_DATASOURCE_PASSWORD:postgres}
     driver-class-name: org.postgresql.Driver
@@ -33,34 +30,25 @@ spring:
           max-wait: -1ms
 
   kafka:
-    # shared-kafka:9094  = internal Docker listener (KRaft, no Zookeeper)
-    # localhost:9092      = external listener for running the app on the host
     bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
       acks: all
       retries: 3
-      batch-size: 16384
-      buffer-memory: 33554432
       properties:
-        # Do NOT stamp Java type headers — other services (Python payroll, etc.)
-        # cannot read them and don't need them.
         spring.json.add.type.headers: false
     consumer:
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
       properties:
-        # Ignore __TypeId__ header — deserialize every message as a plain LinkedHashMap.
-        # This makes the consumer compatible with events from Python (payroll) and
-        # any other non-Java service without sharing event classes.
         spring.json.use.type.headers: false
         spring.json.value.default.type: java.util.LinkedHashMap
         spring.json.trusted.packages: "*"
 
 server:
-  port: 8083
+  port: 8084
 
 management:
   endpoints:
@@ -81,3 +69,23 @@ info:
     name: Leave Service
     description: Leave Management Microservice with CQRS
     version: 1.0.0
+
+---
+spring:
+  config:
+    activate:
+      on-profile: docker
+
+  datasource:
+    url: jdbc:postgresql://postgres-leave:5432/leave_db
+    username: postgres
+    password: postgres
+
+  data:
+    redis:
+      host: redis-leave
+      port: 6379
+
+  kafka:
+#    bootstrap-servers: kafka:9092
+    bootstrap-servers: shared-kafka:9094
