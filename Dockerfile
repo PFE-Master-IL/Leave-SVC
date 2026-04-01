@@ -24,6 +24,9 @@ RUN ./mvnw clean package -DskipTests -B
 # Stage 2: Create the runtime image
 FROM eclipse-temurin:17-jre-alpine
 
+# Install wget for healthcheck (not included in jre-alpine by default)
+RUN apk add --no-cache wget
+
 # Create a non-root user for security
 RUN addgroup -S spring && adduser -S spring -G spring
 
@@ -39,7 +42,7 @@ RUN chown spring:spring app.jar
 # Switch to non-root user
 USER spring:spring
 
-# Expose the application port (changed to 8084 to avoid conflict with payroll-svc)
+# Expose the application port
 EXPOSE 8084
 
 # Set environment variables
